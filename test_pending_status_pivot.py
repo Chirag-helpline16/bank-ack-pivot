@@ -1,8 +1,9 @@
 from datetime import date, datetime
 
 import pandas as pd
+from openpyxl import load_workbook
 
-from PENDING_STATUS_PIVOT import build_pending_status_report
+from PENDING_STATUS_PIVOT import build_not_found_acks_excel, build_pending_status_report
 
 
 def test_pending_status_keeps_zip_date_matches_without_status_wise_rows():
@@ -103,3 +104,19 @@ def test_pending_status_ack_filter_reports_pasted_acks_not_found():
     assert stats["ack_filter_requested"] == ["31100000000001", "31100000000999"]
     assert stats["ack_filter_found"] == ["31100000000001"]
     assert stats["ack_filter_not_found"] == ["31100000000999"]
+
+
+def test_build_not_found_acks_excel_contains_missing_ack_rows():
+    excel_buffer = build_not_found_acks_excel([
+        "31100000000999",
+        "31100000000888",
+    ])
+    workbook = load_workbook(excel_buffer)
+    worksheet = workbook["Not Found ACKs"]
+
+    assert worksheet["A1"].value == "ACK Number"
+    assert worksheet["B1"].value == "Status"
+    assert worksheet["A2"].value == "31100000000999"
+    assert worksheet["B2"].value == "Not Found"
+    assert worksheet["A3"].value == "31100000000888"
+    assert worksheet["B3"].value == "Not Found"

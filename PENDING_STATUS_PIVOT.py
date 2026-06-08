@@ -64,6 +64,28 @@ def normalize_ack_value(val):
     return ack_str
 
 
+def build_not_found_acks_excel(not_found_acks):
+    """Return an Excel file containing ACKs requested by the user but not found."""
+    output = io.BytesIO()
+    not_found_df = pd.DataFrame({
+        'ACK Number': not_found_acks,
+        'Status': ['Not Found'] * len(not_found_acks),
+    })
+
+    with pd.ExcelWriter(output, engine='openpyxl') as writer:
+        not_found_df.to_excel(writer, sheet_name='Not Found ACKs', index=False)
+        worksheet = writer.sheets['Not Found ACKs']
+        worksheet.column_dimensions['A'].width = 24
+        worksheet.column_dimensions['B'].width = 16
+
+        from openpyxl.styles import Font
+        for header_cell in worksheet[1]:
+            header_cell.font = Font(bold=True)
+
+    output.seek(0)
+    return output
+
+
 def preferred_option_index(options, saved_value, preferred_names):
     """Return a safe selectbox index using saved mappings first, then known column names."""
     if saved_value in options:
@@ -644,11 +666,20 @@ def render_pending_status_pivot_page():
                             f"Not found: {not_found_count:,}"
                         )
                         if stats['ack_filter_not_found']:
+                            not_found_timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
                             st.text_area(
                                 "ACK numbers from your pasted list that were not found:",
                                 value='\n'.join(stats['ack_filter_not_found']),
                                 height=220,
                                 key="pending_ack_filter_not_found_all"
+                            )
+                            st.download_button(
+                                label="Download Not Found ACKs (Excel)",
+                                data=build_not_found_acks_excel(stats['ack_filter_not_found']),
+                                file_name=f"pending_status_not_found_acks_{not_found_timestamp}.xlsx",
+                                mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                                use_container_width=True,
+                                key="pending_download_not_found_acks_all"
                             )
                         return
 
@@ -660,11 +691,20 @@ def render_pending_status_pivot_page():
                         st.warning(
                             f"{not_found_count:,} ACK numbers from your pasted list are not in this generated report."
                         )
+                        not_found_timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
                         st.text_area(
                             "ACK numbers from your pasted list that were not found:",
                             value='\n'.join(stats['ack_filter_not_found']),
                             height=220,
                             key="pending_ack_filter_not_found"
+                        )
+                        st.download_button(
+                            label="Download Not Found ACKs (Excel)",
+                            data=build_not_found_acks_excel(stats['ack_filter_not_found']),
+                            file_name=f"pending_status_not_found_acks_{not_found_timestamp}.xlsx",
+                            mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                            use_container_width=True,
+                            key="pending_download_not_found_acks"
                         )
                     else:
                         st.success("All pasted ACK numbers were found in the generated report.")
