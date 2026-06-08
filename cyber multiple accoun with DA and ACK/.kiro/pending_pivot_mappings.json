@@ -1,0 +1,8 @@
+{
+  "main_ack": "Acknowledgement No.",
+  "main_bank": "Pending With Bank/FIs",
+  "main_date": "Complaint Date",
+  "main_txn_date": "Transaction Date",
+  "status_ack": "Acknowledgement No.",
+  "status_complaint": "Complaint Date"
+}
