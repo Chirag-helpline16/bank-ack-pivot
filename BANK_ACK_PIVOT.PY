@@ -56,22 +56,22 @@ def save_column_mappings(mappings):
 def render_bank_ack_pivot_page():
     """Render the Bank ACK Pivot page - creates pivot table by Bank and ACK."""
     
-    st.title("🏦 Bank ACK & Pending Time Pivot Report")
-    st.markdown("Upload 3 files to generate a pivot table grouped by Bank Name and ACK Number.")
+    st.title("Bank ACK Pivot Report")
+    st.markdown("Upload the ZIP, Layerwise, and Status Wise files to prepare the bank-wise ACK report.")
     
-    st.info("📌 This tool creates a structured report showing pending amounts, disputed amounts, and pending time for each ACK under each bank.")
+    st.info("The ZIP file remains the master source while disputed amounts and pending time are matched from supporting reports.")
     
     # Initialize session state for column mappings - LOAD FROM FILE
     if 'pivot_col_mappings' not in st.session_state:
         st.session_state.pivot_col_mappings = load_column_mappings()
     
     # File uploads
-    st.markdown("### 📁 Upload Files")
+    st.markdown("### Upload Files")
     
     col1, col2, col3 = st.columns(3)
     
     with col1:
-        st.markdown("#### 1️⃣ ZIP File (Main Data)")
+        st.markdown("#### 1. ZIP File (Main Data)")
         zip_file = st.file_uploader(
             "Bank-wise transaction files",
             type=['zip'],
@@ -80,7 +80,7 @@ def render_bank_ack_pivot_page():
         )
     
     with col2:
-        st.markdown("#### 2️⃣ Layerwise File")
+        st.markdown("#### 2. Layerwise File")
         layerwise_file = st.file_uploader(
             "Layerwise Excel file",
             type=['xlsx', 'xls'],
@@ -89,7 +89,7 @@ def render_bank_ack_pivot_page():
         )
     
     with col3:
-        st.markdown("#### 3️⃣ Status Wise Report")
+        st.markdown("#### 3. Status Wise Report")
         status_file = st.file_uploader(
             "Status wise report",
             type=['xlsx', 'xls', 'csv'],
@@ -102,62 +102,62 @@ def render_bank_ack_pivot_page():
             # Step 1: Extract and merge ZIP files
             st.markdown("---")
             
-            with st.expander("📦 Step 1: Extract and Merge ZIP Files (Click to view details)", expanded=False):
+            with st.expander("Step 1: Extract and merge ZIP files", expanded=False):
                 zip_data_frames = []
                 
                 with zipfile.ZipFile(zip_file, 'r') as zip_ref:
                     file_list = [f for f in zip_ref.namelist() if f.endswith(('.xlsx', '.xls')) and not f.startswith('__MACOSX')]
                     
-                    st.info(f"📄 Found {len(file_list)} Excel files in ZIP")
+                    st.info(f"Found {len(file_list)} Excel files in ZIP")
                     
                     progress_bar = st.progress(0)
                     for idx, file_name in enumerate(file_list):
                         with zip_ref.open(file_name) as excel_file:
                             df_temp = pd.read_excel(io.BytesIO(excel_file.read()))
                             zip_data_frames.append(df_temp)
-                            st.text(f"✅ Loaded: {os.path.basename(file_name)} ({len(df_temp)} rows)")
+                            st.text(f"Loaded: {os.path.basename(file_name)} ({len(df_temp)} rows)")
                         progress_bar.progress((idx + 1) / len(file_list))
                     
                     progress_bar.empty()
                 
                 if zip_data_frames:
                     main_df = pd.concat(zip_data_frames, ignore_index=True)
-                    st.success(f"✅ Merged {len(file_list)} files → Total {len(main_df):,} rows")
+                    st.success(f"Merged {len(file_list)} files -> Total {len(main_df):,} rows")
                     
-                    with st.expander("👁️ Preview Main Data (First 10 rows)"):
+                    with st.expander("Preview main data"):
                         st.dataframe(main_df.head(10))
                 else:
-                    st.error("❌ No valid Excel files found in ZIP")
+                    st.error("No valid Excel files found in ZIP")
                     return
             
             # Step 2: Load other files
-            with st.expander("📊 Step 2: Load Other Files (Click to view details)", expanded=False):
+            with st.expander("Step 2: Load supporting files", expanded=False):
                 layerwise_df = pd.read_excel(layerwise_file)
-                st.success(f"✅ Loaded layerwise file: {len(layerwise_df):,} rows")
+                st.success(f"Loaded layerwise file: {len(layerwise_df):,} rows")
                 
                 # Handle CSV or Excel for status file
                 if status_file.name.lower().endswith('.csv'):
                     status_df = pd.read_csv(status_file)
-                    st.success(f"✅ Loaded status file (CSV): {len(status_df):,} rows")
+                    st.success(f"Loaded status file (CSV): {len(status_df):,} rows")
                 else:
                     status_df = pd.read_excel(status_file)
-                    st.success(f"✅ Loaded status file (Excel): {len(status_df):,} rows")
+                    st.success(f"Loaded status file (Excel): {len(status_df):,} rows")
                 
                 col_prev1, col_prev2 = st.columns(2)
                 with col_prev1:
-                    with st.expander("👁️ Preview Layerwise Data"):
+                    with st.expander("Preview layerwise data"):
                         st.dataframe(layerwise_df.head(10))
                 with col_prev2:
-                    with st.expander("👁️ Preview Status Data"):
+                    with st.expander("Preview status data"):
                         st.dataframe(status_df.head(10))
             
             # Step 3: Column Selection
             st.markdown("---")
             col_header1, col_header2 = st.columns([3, 1])
             with col_header1:
-                st.markdown("### 🎯 Step 3: Select Columns")
+                st.markdown("### Step 3: Select Columns")
             with col_header2:
-                if st.button("🔄 Reset Mappings", help="Reset all column selections to default", key="reset_mappings"):
+                if st.button("Reset Mappings", help="Reset all column selections to default", key="reset_mappings"):
                     default_mappings = {
                         'main_ack': '-- Select --',
                         'main_bank': '-- Select --',
@@ -325,20 +325,20 @@ def render_bank_ack_pivot_page():
             
             # Validation
             if main_ack_col == "-- Select --" or main_bank_col == "-- Select --" or main_account_col == "-- Select --" or main_txn_id_col == "-- Select --" or main_amount_col == "-- Select --" or main_date_col == "-- Select --" or main_txn_date_col == "-- Select --":
-                st.warning("⚠️ Please select all required columns from Main Data (including Transaction Date)")
+                st.warning("Please select all required columns from Main Data, including Transaction Date.")
                 return
             
             if layer_ack_col == "-- Select --" or layer_account_col == "-- Select --" or layer_disputed_col == "-- Select --":
-                st.warning("⚠️ Please select all required columns from Layerwise File (ACK, Account Number, Disputed Amount)")
+                st.warning("Please select ACK, Account Number, and Disputed Amount from the Layerwise File.")
                 return
             
             if status_ack_col == "-- Select --" or status_complaint_col == "-- Select --":
-                st.warning("⚠️ Please select all required columns from Status File (Transaction ID is optional)")
+                st.warning("Please select all required columns from the Status File. Transaction ID is optional.")
                 return
             
             # Step 4: Amount Filter (Optional)
             st.markdown("---")
-            st.markdown("### 💰 Step 4: Filter by Minimum Amount & Output Options (Optional)")
+            st.markdown("### Step 4: Amount Filter and Output Options")
             
             col_amt1, col_amt2 = st.columns([2, 1])
             with col_amt1:
@@ -358,7 +358,7 @@ def render_bank_ack_pivot_page():
                     st.info("No amount filter")
             
             # Output format option for reassign cases
-            st.markdown("#### 📝 Output Format for Reassign Cases:")
+            st.markdown("#### Output Format for Reassign Cases")
             show_pending_reassign = st.checkbox(
                 "Show '*Pending/Reassign*' for cases with no complaint date",
                 value=True,
@@ -368,8 +368,8 @@ def render_bank_ack_pivot_page():
             
             # Step 5: Date Filter (Optional) - USING COMPLAINT DATE FROM ZIP FILE (Column C)
             st.markdown("---")
-            st.markdown("### 📅 Step 5: Filter by Complaint Date Range (Optional)")
-            st.info("⚠️ Only entries where Complaint Date matches Transaction Date are included in the pivot. The date range below is an optional additional filter.")
+            st.markdown("### Step 5: Complaint Date Range")
+            st.info("Only entries where Complaint Date matches Transaction Date are included in the pivot. The date range below is an optional additional filter.")
             
             # Get date range from main data - USE COMPLAINT DATE (Column C in ZIP files)
             try:
@@ -407,18 +407,18 @@ def render_bank_ack_pivot_page():
                 
                 # Validate date range
                 if from_date > to_date:
-                    st.error("⚠️ 'From Date' cannot be after 'To Date'. Please adjust the dates.")
+                    st.error("'From Date' cannot be after 'To Date'. Please adjust the dates.")
                     return
                 
             except:
-                st.warning("⚠️ Could not parse complaint dates. Proceeding with all data.")
+                st.warning("Could not parse complaint dates. Proceeding with all data.")
                 from_date = None
                 to_date = None
             
             # Step 6: Generate Report
             st.markdown("---")
             
-            if st.button("🔄 Generate Pivot Report", type="primary", use_container_width=True, key="generate_pivot"):
+            if st.button("Generate Pivot Report", type="primary", use_container_width=True, key="generate_pivot"):
                 # Save column mappings PERMANENTLY to file
                 mappings_to_save = {
                     'main_ack': main_ack_col,
@@ -439,10 +439,10 @@ def render_bank_ack_pivot_page():
                 st.session_state.pivot_col_mappings = mappings_to_save
                 
                 if save_column_mappings(mappings_to_save):
-                    st.success("✅ Column mappings saved permanently!")
+                    st.success("Column mappings saved.")
                 
                 status_placeholder = st.empty()
-                status_placeholder.info("⏳ Processing... Please wait")
+                status_placeholder.info("Processing report. Please wait.")
                 
                 # Filter by date range - USING COMPLAINT DATE FROM ZIP FILES (Column C)
                 # CRITICAL: ALWAYS keep only entries where Complaint Date matches Transaction Date,
@@ -470,7 +470,7 @@ def render_bank_ack_pivot_page():
                     date_filtered_df[main_date_col].dt.date == date_filtered_df[main_txn_date_col].dt.date
                 ].copy()
 
-                with st.expander("📅 Complaint Date = Transaction Date filter applied", expanded=False):
+                with st.expander("Complaint Date = Transaction Date filter applied", expanded=False):
                     if from_date is not None and to_date is not None:
                         st.info(f"Filtered by Complaint Date (Column C) from {from_date} to {to_date}: {len(date_filtered_df):,} rows")
                     else:
@@ -555,7 +555,7 @@ def render_bank_ack_pivot_page():
                 filtered_main_df = filtered_main_df[filtered_main_df[main_ack_col].astype(str).str.startswith('311')].copy()
                 
                 if len(filtered_main_df) == 0:
-                    st.error("❌ No ACK numbers starting with '311' found in the filtered data!")
+                    st.error("No ACK numbers starting with '311' found in the filtered data.")
                     return
                 
                 # Create base dataframe from ZIP file
@@ -648,11 +648,11 @@ def render_bank_ack_pivot_page():
                 result_df['Complaint Date (Status)'] = complaint_dates
                 
                 # Show matching statistics
-                with st.expander("🔍 Disputed Amount Matching Debug Info", expanded=True):
+                with st.expander("Disputed amount matching details", expanded=True):
                     st.info(f"**Matching Strategy:** ACK + Account Number (comparing LAST 9 DIGITS only)")
                     st.info(f"Total Transactions: {match_stats['total_rows']}")
-                    st.success(f"✅ Matched in Layerwise: {match_stats['matched']} ({match_stats['matched']/match_stats['total_rows']*100:.1f}%)")
-                    st.warning(f"⚠️ Not Matched (using transaction amount): {match_stats['not_matched']} ({match_stats['not_matched']/match_stats['total_rows']*100:.1f}%)")
+                    st.success(f"Matched in Layerwise: {match_stats['matched']} ({match_stats['matched']/match_stats['total_rows']*100:.1f}%)")
+                    st.warning(f"Not matched; using transaction amount: {match_stats['not_matched']} ({match_stats['not_matched']/match_stats['total_rows']*100:.1f}%)")
                     st.info(f"Multiple Matches (used closest): {match_stats['multiple_matches']}")
                     st.info(f"Zero/Empty Disputed Amount: {match_stats['zero_disputed']}")
                     
@@ -666,7 +666,7 @@ def render_bank_ack_pivot_page():
                             'Account': row['Account No'][:20] + '...' if len(str(row['Account No'])) > 20 else row['Account No'],
                             'Transaction Amt': f"₹{row['Transaction Amount']:,.2f}",
                             'Disputed Amt': f"₹{row['Total Disputed Amount']:,.2f}",
-                            'Match': '✅' if row['Total Disputed Amount'] != row['Transaction Amount'] else '⚠️'
+                            'Match': 'Matched' if row['Total Disputed Amount'] != row['Transaction Amount'] else 'Fallback'
                         })
                     st.dataframe(pd.DataFrame(sample_data), use_container_width=True, hide_index=True)
                     
@@ -782,9 +782,9 @@ def render_bank_ack_pivot_page():
                 result_df['Pending Time'] = pending_times
                 
                 # Show parsing statistics
-                with st.expander("🔍 Date Parsing Debug Info", expanded=False):
-                    st.info(f"✅ Successfully parsed: {parse_success} dates")
-                    st.info(f"❌ Failed to parse: {parse_fail} dates")
+                with st.expander("Date parsing details", expanded=False):
+                    st.info(f"Successfully parsed: {parse_success} dates")
+                    st.info(f"Failed to parse: {parse_fail} dates")
                     if parse_fail > 0:
                         st.warning("Some dates could not be parsed. Check the date format in your Status Wise file.")
                         # Show sample of complaint dates from Status Wise file
@@ -830,11 +830,11 @@ def render_bank_ack_pivot_page():
                     after_amount_filter = len(grouped)
                     
                     if after_amount_filter == 0:
-                        st.error(f"❌ No ACKs found with total amount ≥ ₹{min_amount:,.2f}")
+                        st.error(f"No ACKs found with total amount ≥ ₹{min_amount:,.2f}")
                         return
                     
-                    with st.expander("💰 Amount Filter Applied", expanded=False):
-                        st.info(f"Filtered: {before_amount_filter:,} ACKs → {after_amount_filter:,} ACKs (removed {before_amount_filter - after_amount_filter:,} ACKs)")
+                    with st.expander("Amount filter applied", expanded=False):
+                        st.info(f"Filtered: {before_amount_filter:,} ACKs -> {after_amount_filter:,} ACKs (removed {before_amount_filter - after_amount_filter:,} ACKs)")
                         st.info(f"Showing only ACKs with Total Pending Amount ≥ ₹{min_amount:,.2f}")
                 
                 # Sort by Bank Name and ACK
@@ -927,10 +927,10 @@ def render_bank_ack_pivot_page():
                 }
                 
                 status_placeholder.empty()
-                st.success(f"✅ Report generated successfully!")
+                st.success("Report generated successfully.")
                 
                 # Show summary in expandable section
-                with st.expander("📊 View Generation Summary", expanded=False):
+                with st.expander("View generation summary", expanded=False):
                     st.info(f"• {final_output_detailed['Bank Name'].nunique()} banks processed")
                     st.info(f"• {len(final_output_detailed)} ACKs (100% from ZIP file)")
                     st.info(f"• {st.session_state.pivot_stats['matched_disputed']} disputed amounts matched")
@@ -943,7 +943,7 @@ def render_bank_ack_pivot_page():
                 stats = st.session_state.pivot_stats
                 
                 st.markdown("---")
-                st.markdown("### 📊 Pivot Report Results")
+                st.markdown("### Pivot Report Results")
                 
                 # Statistics
                 stat_col1, stat_col2, stat_col3, stat_col4, stat_col5 = st.columns(5)
@@ -959,15 +959,15 @@ def render_bank_ack_pivot_page():
                     st.metric("Complaint Matched", f"{stats['matched_complaint']}/{stats['total_acks']}")
                 
                 # Display grouped format (like pivot.xlsx)
-                st.markdown("### 🏦 Grouped Format (Bank-wise)")
+                st.markdown("### Grouped Format")
                 if show_pending_reassign:
-                    st.info("💡 *Bold amount* = Disputed Amount > ₹50,000 | *Pending/Reassign* = No complaint date found")
+                    st.info("*Bold amount* = Disputed Amount > ₹50,000 | *Pending/Reassign* = No complaint date found")
                 else:
-                    st.info("💡 *Bold amount* = Disputed Amount > ₹50,000 | Reassign cases show only ACK - Amount")
+                    st.info("*Bold amount* = Disputed Amount > ₹50,000 | Reassign cases show only ACK - Amount")
                 st.dataframe(final_output_grouped, use_container_width=True, hide_index=True, height=400)
                 
                 # Display detailed format in expandable section
-                with st.expander("📋 View Detailed Format (with amounts)", expanded=False):
+                with st.expander("View detailed format with amounts", expanded=False):
                     for bank_name in final_output_detailed['Bank Name'].unique():
                         bank_data = final_output_detailed[final_output_detailed['Bank Name'] == bank_name]
                         
@@ -976,7 +976,7 @@ def render_bank_ack_pivot_page():
                         bank_disputed = sum([x for x in bank_data['Total Disputed Amount'] if x != '' and pd.notna(x)])
                         bank_matched = len([x for x in bank_data['Total Disputed Amount'] if x != '' and pd.notna(x)])
                         
-                        st.markdown(f"**🏦 {bank_name}**")
+                        st.markdown(f"**{bank_name}**")
                         st.markdown(f"Summary: {len(bank_data)} ACKs | Pending: ₹{bank_pending:,.0f} | Disputed: ₹{bank_disputed:,.0f} | Matched: {bank_matched}/{len(bank_data)}")
                         
                         # Show ACK details
@@ -989,7 +989,7 @@ def render_bank_ack_pivot_page():
                 
                 # Download options
                 st.markdown("---")
-                st.markdown("### 📥 Download Report")
+                st.markdown("### Download Report")
                 
                 timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
                 
@@ -1053,7 +1053,7 @@ def render_bank_ack_pivot_page():
                     excel_data = excel_buffer.getvalue()
                     
                     st.download_button(
-                        label=f"⬇️ Download Grouped Format (Excel)",
+                        label="Download Grouped Format (Excel)",
                         data=excel_data,
                         file_name=f"bank_ack_pivot_grouped_{timestamp}.xlsx",
                         mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -1080,7 +1080,7 @@ def render_bank_ack_pivot_page():
                     excel_data2 = excel_buffer2.getvalue()
                     
                     st.download_button(
-                        label=f"⬇️ Download Detailed Format (Excel)",
+                        label="Download Detailed Format (Excel)",
                         data=excel_data2,
                         file_name=f"bank_ack_pivot_detailed_{timestamp}.xlsx",
                         mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -1093,7 +1093,7 @@ def render_bank_ack_pivot_page():
                     csv_data = final_output_grouped.to_csv(index=False).encode('utf-8')
                     
                     st.download_button(
-                        label=f"⬇️ Download Grouped (CSV)",
+                        label="Download Grouped (CSV)",
                         data=csv_data,
                         file_name=f"bank_ack_pivot_grouped_{timestamp}.csv",
                         mime="text/csv",
@@ -1102,72 +1102,27 @@ def render_bank_ack_pivot_page():
                     )
         
         except Exception as e:
-            st.error(f"❌ Error processing files: {str(e)}")
+            st.error(f"Error processing files: {str(e)}")
             import traceback
             st.code(traceback.format_exc())
     
     else:
-        # Instructions
-        st.info("👆 Please upload all 3 files to get started")
+        st.info("Upload all three required files to begin.")
         
-        with st.expander("ℹ️ Instructions"):
+        with st.expander("Required files and matching rules"):
             st.markdown("""
-            ### How to use this tool:
-            
-            1. **Upload ZIP File**: Bank-wise transaction files (ACK, Bank Name, Account No, Transaction ID, Transaction Amount, Complaint Date - Column C, Transaction Date)
-            2. **Upload Layerwise File**: Excel with ACK, Account No, and Disputed Amount
-            3. **Upload Status File**: Excel or CSV with ACK, Transaction ID, and Complaint Date (for pending time)
-            4. **Select Columns**: Choose the correct columns from each file (auto-remembered)
-            5. **Filter by Amount** (Optional): Set minimum transaction amount to filter entries
-            6. **Filter by Date** (Optional): Select a specific complaint date range (uses Column C from ZIP files). When active, only entries where Complaint Date matches Transaction Date will be included.
-            7. **Generate Report**: Click to create the pivot table
-            8. **Download**: Get the report in Excel or CSV format
-            
-            ### ⚠️ CRITICAL - Data Integrity & Matching Logic:
-            - **ZIP file is MASTER data source** - 100% of entries preserved
-            - **Pending Amount**: Sum of Transaction Amount from ZIP file
-            - **Disputed Amount Matching**: Matches by ACK Number + Account Number (2 parameters for maximum accuracy)
-            - **If match found in Layerwise**: MUST use that disputed amount (no compromise on data accuracy)
-            - **If no match found**: Use transaction amount itself
-            - **Date Filter**: Uses Complaint Date (Column C) from ZIP files
-            - **Pending Time Calculation**: Uses Complaint Date from Status Wise file
-            - If same ACK appears twice: Sums BOTH pending and disputed amounts
-            
-            ### Matching Logic (100% Accurate):
-            - **Disputed Amount**: Match using ACK + Account Number from layerwise file
-            - **Complaint Date (for pending time)**: Match using ACK from status file
-            - **Date Filter**: Uses Complaint Date (Column C) from ZIP files
-            - **Pending Time**: Calculated from complaint date (Status Wise) to current time
-            - **Grouping**: If same ACK has multiple transactions → combine into 1 row, sum all amounts
-            
-            ### Output Format:
-            - Grouped by Bank Name
-            - Each bank shows all its ACKs
-            - For each ACK: ACK | Total Pending Amount | Total Disputed Amount | Pending Time
-            - Total Pending Amount = Sum of all transaction amounts for that ACK
-            - Total Disputed Amount = Sum of all disputed amounts for that ACK (if multiple matches)
-            - Pending Time format: "Pending since X hr XX min" (blank if no match)
-            
-            ### Features:
-            - ✅ 100% data integrity - all ZIP entries preserved
-            - ✅ Dual-parameter matching for accuracy (ACK + Account, ACK + Transaction ID)
-            - ✅ Sums both pending and disputed amounts for duplicate ACKs
-            - ✅ Pivot table grouped by Bank
-            - ✅ Calculates pending time automatically
-            - ✅ Filter by specific transaction date
-            - ✅ Download in Excel or CSV
-            - ✅ Bank-wise expandable view
-            - ✅ Match statistics showing data completeness
-            - ✅ Column mappings remembered for faster workflow
-            
-            ### For Gujarat State Cyber Crime Police:
-            - This tool ensures 100% accuracy for critical police data
-            - Every transaction from ZIP file is accounted for
-            - Dual-parameter matching prevents false matches
-            - Validation checks prevent data loss
-            - Blank fields clearly show where additional data is needed
+            **Required inputs**
+
+            - ZIP file with bank-wise transaction data
+            - Layerwise Excel file with ACK, Account Number, and Disputed Amount
+            - Status Wise Excel or CSV file with ACK and Complaint Date
+
+            **Matching rules**
+
+            - ZIP data remains the master source.
+            - Disputed Amount is matched by ACK Number and Account Number.
+            - Pending Time is calculated from the Status Wise complaint date.
+            - Duplicate ACK transactions are grouped and summed.
             """)
     
-    # Footer
     st.markdown("---")
-    st.markdown("🏦 Bank ACK Pivot Report | Built with Streamlit")

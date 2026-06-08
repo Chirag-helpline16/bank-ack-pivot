@@ -276,22 +276,22 @@ def build_pending_status_report(
 def render_pending_status_pivot_page():
     """Render the Pending Status Pivot page - simplified version without amounts."""
     
-    st.title("⏱️ Pending Status Pivot Report")
-    st.markdown("Upload Pending ZIP and Status Wise files to generate pivot report with pending time.")
+    st.title("Pending Status Pivot Report")
+    st.markdown("Upload the pending ZIP and Status Wise report to prepare bank-wise pending status output.")
     
-    st.info("📌 This tool shows ACK numbers grouped by bank with pending time (no amounts displayed).")
+    st.info("The output groups ACK numbers by bank and calculates pending time without displaying amounts.")
     
     # Initialize session state for column mappings
     if 'pending_pivot_col_mappings' not in st.session_state:
         st.session_state.pending_pivot_col_mappings = load_pending_column_mappings()
     
     # File uploads
-    st.markdown("### 📁 Step 1: Upload Files")
+    st.markdown("### Step 1: Upload Files")
     
     col1, col2 = st.columns(2)
     
     with col1:
-        st.markdown("#### 1️⃣ ZIP File (Pending Transactions)")
+        st.markdown("#### 1. ZIP File (Pending Transactions)")
         zip_file = st.file_uploader(
             "Bank-wise transaction files",
             type=['zip'],
@@ -300,7 +300,7 @@ def render_pending_status_pivot_page():
         )
     
     with col2:
-        st.markdown("#### 2️⃣ Status Wise Report")
+        st.markdown("#### 2. Status Wise Report")
         status_file = st.file_uploader(
             "Status wise report",
             type=['xlsx', 'xls', 'csv'],
@@ -310,7 +310,7 @@ def render_pending_status_pivot_page():
     
     # ACK Filter - Always visible
     st.markdown("---")
-    st.markdown("### 🔍 Filter by ACK List (Optional)")
+    st.markdown("### ACK List Filter")
     
     enable_ack_filter = st.checkbox(
         "Enable ACK Number Filter",
@@ -321,7 +321,7 @@ def render_pending_status_pivot_page():
     
     ack_filter_list = []
     if enable_ack_filter:
-        st.info("📋 Paste your ACK numbers below (one per line or comma-separated)")
+        st.info("Paste ACK numbers below, one per line or comma-separated.")
         
         ack_input = st.text_area(
             "ACK Numbers:",
@@ -342,66 +342,66 @@ def render_pending_status_pivot_page():
                     ack_filter_list.append(normalized_ack)
                     seen_filter_acks.add(normalized_ack)
             
-            st.success(f"✅ Filter enabled: {len(ack_filter_list)} ACK numbers")
+            st.success(f"Filter enabled: {len(ack_filter_list)} ACK numbers")
             
-            with st.expander("👁️ View Parsed ACK Numbers"):
+            with st.expander("View parsed ACK numbers"):
                 st.write(ack_filter_list)
         else:
-            st.warning("⚠️ Please enter at least one ACK number to enable filtering")
+            st.warning("Please enter at least one ACK number to enable filtering.")
     
     if zip_file is not None and status_file is not None:
         try:
             # Step 2: Extract and merge ZIP files
             st.markdown("---")
             
-            with st.expander("📦 Step 2: Extract and Merge ZIP Files (Click to view details)", expanded=False):
+            with st.expander("Step 2: Extract and merge ZIP files", expanded=False):
                 zip_data_frames = []
                 
                 with zipfile.ZipFile(zip_file, 'r') as zip_ref:
                     file_list = [f for f in zip_ref.namelist() if f.endswith(('.xlsx', '.xls')) and not f.startswith('__MACOSX')]
                     
-                    st.info(f"📄 Found {len(file_list)} Excel files in ZIP")
+                    st.info(f"Found {len(file_list)} Excel files in ZIP")
                     
                     progress_bar = st.progress(0)
                     for idx, file_name in enumerate(file_list):
                         with zip_ref.open(file_name) as excel_file:
                             df_temp = pd.read_excel(io.BytesIO(excel_file.read()))
                             zip_data_frames.append(df_temp)
-                            st.text(f"✅ Loaded: {os.path.basename(file_name)} ({len(df_temp)} rows)")
+                            st.text(f"Loaded: {os.path.basename(file_name)} ({len(df_temp)} rows)")
                         progress_bar.progress((idx + 1) / len(file_list))
                     
                     progress_bar.empty()
                 
                 if zip_data_frames:
                     main_df = pd.concat(zip_data_frames, ignore_index=True)
-                    st.success(f"✅ Merged {len(file_list)} files → Total {len(main_df):,} rows")
+                    st.success(f"Merged {len(file_list)} files -> Total {len(main_df):,} rows")
                     
-                    with st.expander("👁️ Preview Main Data (First 10 rows)"):
+                    with st.expander("Preview main data"):
                         st.dataframe(main_df.head(10))
                 else:
-                    st.error("❌ No valid Excel files found in ZIP")
+                    st.error("No valid Excel files found in ZIP")
                     return
             
             # Step 3: Load Status file
-            with st.expander("📊 Step 3: Load Status File (Click to view details)", expanded=False):
+            with st.expander("Step 3: Load Status File", expanded=False):
                 # Handle CSV or Excel for status file
                 if status_file.name.lower().endswith('.csv'):
                     status_df = pd.read_csv(status_file)
-                    st.success(f"✅ Loaded status file (CSV): {len(status_df):,} rows")
+                    st.success(f"Loaded status file (CSV): {len(status_df):,} rows")
                 else:
                     status_df = pd.read_excel(status_file)
-                    st.success(f"✅ Loaded status file (Excel): {len(status_df):,} rows")
+                    st.success(f"Loaded status file (Excel): {len(status_df):,} rows")
                 
-                with st.expander("👁️ Preview Status Data"):
+                with st.expander("Preview status data"):
                     st.dataframe(status_df.head(10))
             
             # Step 4: Column Selection
             st.markdown("---")
             col_header1, col_header2 = st.columns([3, 1])
             with col_header1:
-                st.markdown("### 🎯 Step 3: Select Columns")
+                st.markdown("### Step 4: Select Columns")
             with col_header2:
-                if st.button("🔄 Reset Mappings", help="Reset all column selections to default", key="reset_pending_mappings"):
+                if st.button("Reset Mappings", help="Reset all column selections to default", key="reset_pending_mappings"):
                     default_mappings = {
                         'main_ack': '-- Select --',
                         'main_bank': '-- Select --',
@@ -511,18 +511,18 @@ def render_pending_status_pivot_page():
             
             # Validation
             if main_ack_col == "-- Select --" or main_bank_col == "-- Select --" or main_date_col == "-- Select --" or main_txn_date_col == "-- Select --":
-                st.warning("⚠️ Please select all required columns from Main Data, including Transaction Date")
+                st.warning("Please select all required columns from Main Data, including Transaction Date.")
                 return
             
             if status_ack_col == "-- Select --" or status_complaint_col == "-- Select --":
-                st.warning("⚠️ Please select all required columns from Status File")
+                st.warning("Please select all required columns from the Status File.")
                 return
             
             
             # Step 5: Date Filter (Optional)
             st.markdown("---")
-            st.markdown("### 📅 Step 5: Filter by ZIP Complaint Date Range (Optional)")
-            st.info("📌 Date range is taken from the ZIP Complaint Date. Output always requires ZIP Complaint Date to match ZIP Transaction Date.")
+            st.markdown("### Step 5: ZIP Complaint Date Range")
+            st.info("Date range is taken from the ZIP Complaint Date. Output always requires ZIP Complaint Date to match ZIP Transaction Date.")
             
             # Get date range from uploaded ZIP complaint dates so Status Wise-missing ACKs are not dropped.
             try:
@@ -565,11 +565,11 @@ def render_pending_status_pivot_page():
                     )
                 
                 if from_date > to_date:
-                    st.error("⚠️ 'From Date' cannot be after 'To Date'. Please adjust the dates.")
+                    st.error("'From Date' cannot be after 'To Date'. Please adjust the dates.")
                     return
                 
             except:
-                st.warning("⚠️ Could not parse complaint dates from the ZIP file. Proceeding with all data.")
+                st.warning("Could not parse complaint dates from the ZIP file. Proceeding with all data.")
                 from_date = None
                 to_date = None
             
@@ -577,7 +577,7 @@ def render_pending_status_pivot_page():
             # Step 6: Generate Report
             st.markdown("---")
             
-            if st.button("🔄 Generate Pending Status Report", type="primary", use_container_width=True, key="generate_pending_pivot"):
+            if st.button("Generate Pending Status Report", type="primary", use_container_width=True, key="generate_pending_pivot"):
                 # Save column mappings
                 mappings_to_save = {
                     'main_ack': main_ack_col,
@@ -591,10 +591,10 @@ def render_pending_status_pivot_page():
                 st.session_state.pending_pivot_col_mappings = mappings_to_save
                 
                 if save_pending_column_mappings(mappings_to_save):
-                    st.success("✅ Column mappings saved permanently!")
+                    st.success("Column mappings saved.")
                 
                 status_placeholder = st.empty()
-                status_placeholder.info("⏳ Processing... Please wait")
+                status_placeholder.info("Processing report. Please wait.")
                 
                 final_output, grouped, result_df, stats = build_pending_status_report(
                     main_df,
@@ -611,7 +611,7 @@ def render_pending_status_pivot_page():
                     current_time=datetime.now(),
                 )
 
-                with st.expander("📅 ZIP Date Match Applied", expanded=False):
+                with st.expander("ZIP date match applied", expanded=False):
                     st.info(
                         f"Rows where ZIP Complaint Date matches Transaction Date: "
                         f"{stats['zip_date_matched_rows']:,} of {stats['input_rows']:,}"
@@ -623,7 +623,7 @@ def render_pending_status_pivot_page():
                     if stats['date_range_rows'] is not None:
                         st.info(f"Rows after ZIP Complaint Date range filter: {stats['date_range_rows']:,}")
 
-                with st.expander("⏱️ Status Wise Pending Time Match", expanded=False):
+                with st.expander("Status Wise pending time match", expanded=False):
                     st.info(f"Status Wise ACKs with usable date/time: {stats['status_valid_ack_count']:,}")
                     st.success(f"ACKs with Status Wise pending time: {stats['status_matched_ack_count']:,}")
                     st.warning(
@@ -636,9 +636,9 @@ def render_pending_status_pivot_page():
                     found_count = len(stats['ack_filter_found'])
                     not_found_count = len(stats['ack_filter_not_found'])
 
-                    st.markdown("### 🔎 ACK Filter Match Summary")
+                    st.markdown("### ACK Filter Match Summary")
                     if stats['ack_filter_after'] == 0:
-                        st.error("❌ No ACKs found matching your filter list!")
+                        st.error("No ACKs found matching your filter list.")
                         st.warning(
                             f"Pasted ACKs: {pasted_count:,} | Found: {found_count:,} | "
                             f"Not found: {not_found_count:,}"
@@ -669,8 +669,8 @@ def render_pending_status_pivot_page():
                     else:
                         st.success("All pasted ACK numbers were found in the generated report.")
 
-                    with st.expander("🔍 View Found ACKs", expanded=False):
-                        st.info(f"Filtered: {stats['ack_filter_before']:,} ACKs → {stats['ack_filter_after']:,} ACKs")
+                    with st.expander("View found ACKs", expanded=False):
+                        st.info(f"Filtered: {stats['ack_filter_before']:,} ACKs -> {stats['ack_filter_after']:,} ACKs")
                         st.success(f"Showing only {stats['ack_filter_after']:,} ACKs from your filter list")
                         if stats['ack_filter_found']:
                             st.text_area(
@@ -681,24 +681,24 @@ def render_pending_status_pivot_page():
                             )
 
                 if grouped.empty:
-                    st.error("❌ No records qualified for the Pending Status output.")
+                    st.error("No records qualified for the Pending Status output.")
                     return
                 
                 status_placeholder.empty()
                 
                 # Display results
                 st.markdown("---")
-                st.markdown("### ✅ Report Generated Successfully!")
+                st.markdown("### Report Generated Successfully")
                 
-                st.success(f"📊 Total Banks: {len(final_output)} | Total ACKs: {len(grouped)}")
+                st.success(f"Total Banks: {len(final_output)} | Total ACKs: {len(grouped)}")
                 
                 # Display grouped output
-                st.markdown("### 📋 Grouped Output (Bank → ACKs)")
+                st.markdown("### Grouped Output")
                 st.dataframe(final_output, use_container_width=True, height=400)
                 
                 # Download section
                 st.markdown("---")
-                st.markdown("### 💾 Download Report")
+                st.markdown("### Download Report")
                 
                 col_dl1, col_dl2 = st.columns(2)
                 
@@ -731,7 +731,7 @@ def render_pending_status_pivot_page():
                     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
                     
                     st.download_button(
-                        label="📥 Download Grouped Report (Excel)",
+                        label="Download Grouped Report (Excel)",
                         data=output_excel,
                         file_name=f"pending_status_grouped_{timestamp}.xlsx",
                         mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -746,7 +746,7 @@ def render_pending_status_pivot_page():
                     detail_excel.seek(0)
                     
                     st.download_button(
-                        label="📥 Download Detailed Report (Excel)",
+                        label="Download Detailed Report (Excel)",
                         data=detail_excel,
                         file_name=f"pending_status_detailed_{timestamp}.xlsx",
                         mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -755,7 +755,7 @@ def render_pending_status_pivot_page():
                 
                 # Copy to clipboard section
                 st.markdown("---")
-                st.markdown("### 📋 Copy Output for WhatsApp")
+                st.markdown("### Copy Output for WhatsApp")
                 
                 output_text = ""
                 for _, row in final_output.iterrows():
@@ -769,9 +769,9 @@ def render_pending_status_pivot_page():
                     key="pending_output_text"
                 )
                 
-                st.info("💡 Click inside the text box above and press Ctrl+A (Select All) then Ctrl+C (Copy)")
+                st.info("Click inside the text box above, then use Ctrl+A and Ctrl+C to copy.")
                 
         except Exception as e:
-            st.error(f"❌ Error processing files: {str(e)}")
+            st.error(f"Error processing files: {str(e)}")
             import traceback
             st.code(traceback.format_exc())
