@@ -10,6 +10,15 @@ import json
 def load_pending_column_mappings():
     """Load column mappings from persistent JSON file"""
     mapping_file = "cyber multiple accoun with DA and ACK/.kiro/pending_pivot_mappings.json"
+    default_mappings = {
+        'main_ack': '-- Select --',
+        'main_bank': '-- Select --',
+        'main_date': '-- Select --',
+        'main_txn_date': '-- Select --',
+        'status_ack': '-- Select --',
+        'status_bank': '-- Select --',
+        'status_complaint': '-- Select --'
+    }
     
     # Create directory if it doesn't exist
     os.makedirs(os.path.dirname(mapping_file), exist_ok=True)
@@ -17,19 +26,11 @@ def load_pending_column_mappings():
     if os.path.exists(mapping_file):
         try:
             with open(mapping_file, 'r') as f:
-                return json.load(f)
+                return {**default_mappings, **json.load(f)}
         except:
             pass
     
-    # Default mappings
-    return {
-        'main_ack': '-- Select --',
-        'main_bank': '-- Select --',
-        'main_date': '-- Select --',
-        'main_txn_date': '-- Select --',
-        'status_ack': '-- Select --',
-        'status_complaint': '-- Select --'
-    }
+    return default_mappings
 
 
 def save_pending_column_mappings(mappings):
@@ -62,6 +63,13 @@ def normalize_ack_value(val):
     if ack_str.endswith('.0'):
         ack_str = ack_str[:-2]
     return ack_str
+
+
+def normalize_bank_value(val):
+    """Normalize bank names consistently for ACK + bank matching."""
+    if pd.isna(val) or val == '' or val is None:
+        return ''
+    return str(val).strip().upper()
 
 
 def build_not_found_acks_excel(not_found_acks):
@@ -143,6 +151,7 @@ def build_pending_status_report(
     main_date_col,
     main_txn_date_col,
     status_ack_col,
+    status_bank_col,
     status_complaint_col,
     from_date=None,
     to_date=None,
@@ -152,7 +161,8 @@ def build_pending_status_report(
     """Build Pending Status outputs.
 
     Hard rule: ZIP Complaint Date and ZIP Transaction Date must match by date.
-    Status Wise is used only to provide the exact timestamp for "pending since".
+    Status Wise is used only to provide the exact timestamp for "pending since",
+    matched by ACK number and bank name only.
     ACKs absent from Status Wise remain in output as "Pending".
     """
     filtered_main_df = main_df.copy()
@@ -165,11 +175,12 @@ def build_pending_status_report(
 
     filtered_main_df[main_ack_col] = filtered_main_df[main_ack_col].apply(normalize_ack_value)
     status_work_df[status_ack_col] = status_work_df[status_ack_col].apply(normalize_ack_value)
-    filtered_main_df[main_bank_col] = (
-        filtered_main_df[main_bank_col]
-        .fillna('')
-        .apply(lambda x: str(x).strip().upper() if x != '' else '')
-    )
+    filtered_main_df[main_bank_col] = filtered_main_df[main_bank_col].apply(normalize_bank_value)
+    status_work_df[status_bank_col] = status_work_df[status_bank_col].apply(normalize_bank_value)
+
+    main_uploaded_acks = set(filtered_main_df.loc[filtered_main_df[main_ack_col] != '', main_ack_col].astype(str))
+    status_uploaded_acks = set(status_work_df.loc[status_work_df[status_ack_col] != '', status_ack_col].astype(str))
+    uploaded_ack_set = main_uploaded_acks | status_uploaded_acks
 
     status_work_df[status_date_col] = parse_complaint_date_series(status_work_df[status_complaint_col])
     filtered_main_df[zip_complaint_date_col] = parse_complaint_date_series(filtered_main_df[main_date_col])
@@ -186,6 +197,7 @@ def build_pending_status_report(
         'ack_filter_requested': [],
         'ack_filter_found': [],
         'ack_filter_not_found': [],
+        'ack_filter_output_found': [],
         'status_valid_ack_count': 0,
         'status_matched_ack_count': 0,
         'status_missing_ack_count': 0,
@@ -216,25 +228,28 @@ def build_pending_status_report(
 
     status_valid_df = status_work_df[
         (status_work_df[status_ack_col] != '') &
+        (status_work_df[status_bank_col] != '') &
         status_work_df[status_date_col].notna()
     ].copy()
     status_valid_df = status_valid_df.sort_values(status_date_col)
-    status_first_df = status_valid_df.drop_duplicates(subset=[status_ack_col], keep='first')
-    status_datetime_lookup = dict(zip(status_first_df[status_ack_col], status_first_df[status_date_col]))
-    status_display_lookup = dict(zip(status_first_df[status_ack_col], status_first_df[status_complaint_col]))
+    status_first_df = status_valid_df.drop_duplicates(subset=[status_ack_col, status_bank_col], keep='first').copy()
+    status_first_df['__pending_status_lookup_key'] = list(zip(status_first_df[status_ack_col], status_first_df[status_bank_col]))
+    status_datetime_lookup = dict(zip(status_first_df['__pending_status_lookup_key'], status_first_df[status_date_col]))
+    status_display_lookup = dict(zip(status_first_df['__pending_status_lookup_key'], status_first_df[status_complaint_col]))
     stats['status_valid_ack_count'] = len(status_datetime_lookup)
 
     result_df = filtered_main_df[[main_bank_col, main_ack_col, main_date_col]].copy()
     result_df.columns = ['Bank Name', 'ACK', 'Complaint Date (ZIP)']
-    result_df['Complaint Date (Status)'] = result_df['ACK'].map(status_display_lookup).fillna('')
-    result_df['Pending Time'] = result_df['ACK'].apply(
-        lambda ack: format_pending_time_from_datetime(status_datetime_lookup.get(ack), current_time)
+    result_lookup_keys = pd.Series(list(zip(result_df['ACK'], result_df['Bank Name'])), index=result_df.index)
+    result_df['Complaint Date (Status)'] = result_lookup_keys.map(status_display_lookup).fillna('')
+    result_df['Pending Time'] = result_lookup_keys.apply(
+        lambda lookup_key: format_pending_time_from_datetime(status_datetime_lookup.get(lookup_key), current_time)
     )
 
-    unique_result_acks = set(result_df['ACK'].dropna().astype(str))
-    status_matched_acks = unique_result_acks & set(status_datetime_lookup.keys())
-    stats['status_matched_ack_count'] = len(status_matched_acks)
-    stats['status_missing_ack_count'] = len(unique_result_acks - status_matched_acks)
+    unique_result_keys = set(zip(result_df['ACK'].astype(str), result_df['Bank Name'].astype(str)))
+    status_matched_keys = unique_result_keys & set(status_datetime_lookup.keys())
+    stats['status_matched_ack_count'] = len(status_matched_keys)
+    stats['status_missing_ack_count'] = len(unique_result_keys - status_matched_keys)
 
     grouped_data = []
     for (bank, ack), group in result_df.groupby(['Bank Name', 'ACK'], sort=True):
@@ -268,10 +283,11 @@ def build_pending_status_report(
                 normalized_filter.append(normalized_ack)
                 seen_filter_acks.add(normalized_ack)
 
-        available_acks = set(grouped['ACK'].astype(str)) if not grouped.empty else set()
+        available_output_acks = set(grouped['ACK'].astype(str)) if not grouped.empty else set()
         stats['ack_filter_requested'] = normalized_filter
-        stats['ack_filter_found'] = [ack for ack in normalized_filter if ack in available_acks]
-        stats['ack_filter_not_found'] = [ack for ack in normalized_filter if ack not in available_acks]
+        stats['ack_filter_found'] = [ack for ack in normalized_filter if ack in uploaded_ack_set]
+        stats['ack_filter_not_found'] = [ack for ack in normalized_filter if ack not in uploaded_ack_set]
+        stats['ack_filter_output_found'] = [ack for ack in normalized_filter if ack in available_output_acks]
         stats['ack_filter_before'] = len(grouped)
         grouped = grouped[grouped['ACK'].isin(normalized_filter)].copy()
         stats['ack_filter_after'] = len(grouped)
@@ -326,7 +342,7 @@ def render_pending_status_pivot_page():
         status_file = st.file_uploader(
             "Status wise report",
             type=['xlsx', 'xls', 'csv'],
-            help="Excel or CSV file with ACK and Complaint Date for pending time calculation",
+            help="Excel or CSV file with ACK, bank name, and date/time for pending time calculation",
             key="pending_status"
         )
     
@@ -430,6 +446,7 @@ def render_pending_status_pivot_page():
                         'main_date': '-- Select --',
                         'main_txn_date': '-- Select --',
                         'status_ack': '-- Select --',
+                        'status_bank': '-- Select --',
                         'status_complaint': '-- Select --'
                     }
                     st.session_state.pending_pivot_col_mappings = default_mappings
@@ -505,7 +522,7 @@ def render_pending_status_pivot_page():
                 status_ack_options = ["-- Select --"] + list(status_df.columns)
                 status_ack_default = preferred_option_index(
                     status_ack_options,
-                    st.session_state.pending_pivot_col_mappings['status_ack'],
+                    st.session_state.pending_pivot_col_mappings.get('status_ack', '-- Select --'),
                     ['Acknowledgement No.', 'ACK', 'ACK Number']
                 )
                 
@@ -515,11 +532,26 @@ def render_pending_status_pivot_page():
                     index=status_ack_default,
                     key="pending_status_ack"
                 )
+
+                status_bank_options = ["-- Select --"] + list(status_df.columns)
+                status_bank_default = preferred_option_index(
+                    status_bank_options,
+                    st.session_state.pending_pivot_col_mappings.get('status_bank', '-- Select --'),
+                    ['Bank', 'Bank/FIs', 'Pending With Bank/FIs', 'Bank Name']
+                )
+
+                status_bank_col = st.selectbox(
+                    "Bank Name:",
+                    options=status_bank_options,
+                    index=status_bank_default,
+                    key="pending_status_bank",
+                    help="Select the Status Wise bank column. Pending time is matched by ACK number and bank name only."
+                )
                 
                 status_complaint_options = ["-- Select --"] + list(status_df.columns)
                 status_complaint_default = preferred_option_index(
                     status_complaint_options,
-                    st.session_state.pending_pivot_col_mappings['status_complaint'],
+                    st.session_state.pending_pivot_col_mappings.get('status_complaint', '-- Select --'),
                     ['Complaint Date', 'Put ON Hold Date', 'Date of Action Taken']
                 )
                 
@@ -536,7 +568,7 @@ def render_pending_status_pivot_page():
                 st.warning("Please select all required columns from Main Data, including Transaction Date.")
                 return
             
-            if status_ack_col == "-- Select --" or status_complaint_col == "-- Select --":
+            if status_ack_col == "-- Select --" or status_bank_col == "-- Select --" or status_complaint_col == "-- Select --":
                 st.warning("Please select all required columns from the Status File.")
                 return
             
@@ -607,6 +639,7 @@ def render_pending_status_pivot_page():
                     'main_date': main_date_col,
                     'main_txn_date': main_txn_date_col,
                     'status_ack': status_ack_col,
+                    'status_bank': status_bank_col,
                     'status_complaint': status_complaint_col
                 }
                 
@@ -626,6 +659,7 @@ def render_pending_status_pivot_page():
                     main_date_col=main_date_col,
                     main_txn_date_col=main_txn_date_col,
                     status_ack_col=status_ack_col,
+                    status_bank_col=status_bank_col,
                     status_complaint_col=status_complaint_col,
                     from_date=from_date,
                     to_date=to_date,
@@ -646,10 +680,10 @@ def render_pending_status_pivot_page():
                         st.info(f"Rows after ZIP Complaint Date range filter: {stats['date_range_rows']:,}")
 
                 with st.expander("Status Wise pending time match", expanded=False):
-                    st.info(f"Status Wise ACKs with usable date/time: {stats['status_valid_ack_count']:,}")
-                    st.success(f"ACKs with Status Wise pending time: {stats['status_matched_ack_count']:,}")
+                    st.info(f"Status Wise ACK + bank rows with usable date/time: {stats['status_valid_ack_count']:,}")
+                    st.success(f"ACK + bank rows with Status Wise pending time: {stats['status_matched_ack_count']:,}")
                     st.warning(
-                        f"ACKs not found with usable Status Wise date/time: {stats['status_missing_ack_count']:,}. "
+                        f"ACK + bank rows not found with usable Status Wise date/time: {stats['status_missing_ack_count']:,}. "
                         "These are included as Pending."
                     )
 
@@ -660,10 +694,10 @@ def render_pending_status_pivot_page():
 
                     st.markdown("### ACK Filter Match Summary")
                     if stats['ack_filter_after'] == 0:
-                        st.error("No ACKs found matching your filter list.")
+                        st.error("No ACKs from your filter list qualified for the generated report.")
                         st.warning(
-                            f"Pasted ACKs: {pasted_count:,} | Found: {found_count:,} | "
-                            f"Not found: {not_found_count:,}"
+                            f"Pasted ACKs: {pasted_count:,} | Found in uploaded files: {found_count:,} | "
+                            f"Not found in either uploaded file: {not_found_count:,}"
                         )
                         if stats['ack_filter_not_found']:
                             not_found_timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
@@ -684,12 +718,12 @@ def render_pending_status_pivot_page():
                         return
 
                     st.success(
-                        f"Pasted ACKs: {pasted_count:,} | Found: {found_count:,} | "
-                        f"Not found: {not_found_count:,}"
+                        f"Pasted ACKs: {pasted_count:,} | Found in uploaded files: {found_count:,} | "
+                        f"Not found in either uploaded file: {not_found_count:,}"
                     )
                     if stats['ack_filter_not_found']:
                         st.warning(
-                            f"{not_found_count:,} ACK numbers from your pasted list are not in this generated report."
+                            f"{not_found_count:,} ACK numbers from your pasted list were not found in the Pending ZIP or Status Wise file."
                         )
                         not_found_timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
                         st.text_area(
@@ -712,10 +746,10 @@ def render_pending_status_pivot_page():
                     with st.expander("View found ACKs", expanded=False):
                         st.info(f"Filtered: {stats['ack_filter_before']:,} ACKs -> {stats['ack_filter_after']:,} ACKs")
                         st.success(f"Showing only {stats['ack_filter_after']:,} ACKs from your filter list")
-                        if stats['ack_filter_found']:
+                        if stats['ack_filter_output_found']:
                             st.text_area(
-                                "Found ACK numbers:",
-                                value='\n'.join(stats['ack_filter_found']),
+                                "ACK numbers shown in this report:",
+                                value='\n'.join(stats['ack_filter_output_found']),
                                 height=160,
                                 key="pending_ack_filter_found"
                             )
